@@ -50,6 +50,7 @@ struct ContentView: View {
             case .rateDriver:       RateDriverView()
             case .wallet:           WalletView()
             case .profile:          ProfileView()
+            case .rideHistory:        RideHistoryView()
             }
         }
         .environmentObject(router)

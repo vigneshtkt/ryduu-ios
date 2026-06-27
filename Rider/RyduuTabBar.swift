@@ -35,19 +35,20 @@ import SwiftUI
 struct RyduuTabBar: View {
     @EnvironmentObject var router: AppRouter
 
-    private var activeRideScreens: [AppScreen] {
-        return [.locationSearch, .vehicleSelection, .driverFound, .rideInProgress]
+    private var activeHomeScreens: [AppScreen] {
+        return [.locationSearch, .vehicleSelection, .driverFound, .rideInProgress,
+                .tripCompleted, .rateDriver]
     }
 
     var body: some View {
         HStack(spacing: 0) {
-            RyduuTabItem(icon: "square.grid.2x2.fill", label: "Ride",
-                         isSelected: activeRideScreens.contains(router.screen)) {
+            RyduuTabItem(icon: "house.fill", label: "Home",
+                         isSelected: activeHomeScreens.contains(router.screen)) {
                 router.navigate(to: .locationSearch)
             }
-            RyduuTabItem(icon: "wallet.pass.fill", label: "Wallet",
-                         isSelected: router.screen == .wallet) {
-                router.navigate(to: .wallet)
+            RyduuTabItem(icon: "clock.arrow.circlepath", label: "Ride",
+                         isSelected: router.screen == .rideHistory) {
+                router.navigate(to: .rideHistory)
             }
             RyduuTabItem(icon: "person.fill", label: "Profile",
                          isSelected: router.screen == .profile) {

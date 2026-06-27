@@ -52,8 +52,12 @@ Splash (2.5 s auto-advance)
 ## Tab Bar
 
 `RyduuTabBar` is embedded as the last item in a `VStack(spacing: 0)` on every post-login screen.
-Three tabs: **Ride** (→ `.locationSearch`), **Wallet** (→ `.wallet`), **Profile** (→ `.profile`).
-Active-state detected by comparing `router.screen` against known cases.
+Three tabs:
+- **Home** (`house.fill`) → `.locationSearch` — active for all ride-flow screens (`.locationSearch`, `.vehicleSelection`, `.driverFound`, `.rideInProgress`, `.tripCompleted`, `.rateDriver`)
+- **Ride** (`clock.arrow.circlepath`) → `.rideHistory` — active when `router.screen == .rideHistory`
+- **Profile** (`person.fill`) → `.profile` — active when `router.screen == .profile`
+
+Wallet is not a tab bar item; it is reachable from Profile → "Wallet & Payments" menu row.
 
 ## Services
 

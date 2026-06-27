@@ -1,19 +1,23 @@
 import Foundation
 
 enum API {
-    static let baseURL = "https://ryduu.com/api/users"
+    private static let base = "https://ryduu.com/api"
 
     enum Auth {
-        static let sendOTP    = "/auth/send-otp"
-        static let verifyOTP  = "/auth/verify-otp"
-        static let refresh    = "/auth/refresh"
+        static let sendOTP   = base + "/users/auth/send-otp"
+        static let verifyOTP = base + "/users/auth/verify-otp"
+        static let refresh   = base + "/users/auth/refresh"
     }
 
     enum Rider {
-        static let profile = "/riders/profile"
+        static let profile = base + "/users/riders/profile"
     }
 
     enum Users {
-        static func get(id: String) -> String { "/users/\(id)" }
+        static func get(id: String) -> String { base + "/users/users/\(id)" }
+    }
+
+    enum Trips {
+        static let estimate = base + "/trips/estimate"
     }
 }

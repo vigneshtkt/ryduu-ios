@@ -35,7 +35,7 @@ import Foundation
 struct VehicleOption: Identifiable {
     let id: String
     let name: String
-    let icon: String
+    let assetName: String
     let etaMinutes: Int
     let priceRupees: Int?
 
@@ -48,9 +48,7 @@ struct VehicleOption: Identifiable {
 
 extension VehicleOption {
     static let all: [VehicleOption] = [
-        VehicleOption(id: "bike",  name: "Bike",  icon: "bicycle",       etaMinutes: 4, priceRupees: nil),
-        VehicleOption(id: "car",   name: "Car",   icon: "car.fill",      etaMinutes: 4, priceRupees: 89),
-        VehicleOption(id: "cab",   name: "CAB",   icon: "car.2.fill",    etaMinutes: 6, priceRupees: 120),
-        VehicleOption(id: "sedan", name: "Sedan", icon: "car.side.fill", etaMinutes: 8, priceRupees: 150),
+        VehicleOption(id: "bike",     name: "Bike",     assetName: "bike",     etaMinutes: 4, priceRupees: 45),
+        VehicleOption(id: "rickshaw", name: "Rickshaw", assetName: "rickshaw", etaMinutes: 6, priceRupees: 65),
     ]
 }

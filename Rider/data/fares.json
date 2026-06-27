@@ -1,0 +1,4 @@
+[
+  { "vehicleId": "bike",     "estimatedFare": 45, "distanceKm": 0, "etaMins": 4 },
+  { "vehicleId": "rickshaw", "estimatedFare": 65, "distanceKm": 0, "etaMins": 6 }
+]

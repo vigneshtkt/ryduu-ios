@@ -41,7 +41,7 @@ enum AppScreen {
     case splash, login, otp, otpSuccess
     case locationSearch
     case vehicleSelection, driverFound, rideInProgress
-    case tripCompleted, rateDriver, wallet, profile
+    case tripCompleted, rateDriver, wallet, profile, rideHistory
 }
 
 @MainActor

@@ -169,8 +169,6 @@ struct VehicleSelectionView: View {
 
             vehicleScroll
 
-            Divider().padding(.horizontal, 20)
-
             fareBreakdown
 
             confirmButton
@@ -184,35 +182,45 @@ struct VehicleSelectionView: View {
                 ForEach(viewModel.vehicles) { vehicle in
                     VehicleCard(
                         vehicle: vehicle,
+                        fare: viewModel.currentFare,
                         isSelected: viewModel.selectedVehicleID == vehicle.id
                     ) {
-                        viewModel.select(vehicle)
+                        withAnimation(.easeInOut(duration: 0.2)) { viewModel.select(vehicle) }
                     }
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 12)
+            .padding(.bottom, 20)
         }
     }
 
     private var fareBreakdown: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Fares Breakdown")
-                    .font(Font.Ryduu.subheading(14))
-                    .foregroundStyle(Color.primary)
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.Ryduu.gray2)
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+        Group {
+            if let fare = viewModel.currentFare {
+                VStack(spacing: 0) {
+                    HStack {
+                        Text("Fares Breakdown")
+                            .font(Font.Ryduu.subheading(14))
+                            .foregroundStyle(Color.primary)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.Ryduu.gray2)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
 
-            fareRow("Base Fare", "₹\(viewModel.baseFare)")
-            fareRow("Distance (\(String(format: "%.1f", viewModel.distanceKm))km)", "₹\(viewModel.distanceFare)")
-            fareRow("Waiting", "₹\(viewModel.waitingFare)")
-            fareRow("Total", "See Detailed Fare")
+                    fareRow("Distance", fare.formattedDistance)
+                    fareRow("ETA",      fare.formattedETA)
+                    fareRow("Total",    fare.formattedFare)
+                }
+                .background(Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.gray.opacity(0.18), lineWidth: 1))
+                .shadow(color: .black.opacity(0.05), radius: 4, y: 2)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+            }
         }
     }
 
@@ -227,7 +235,7 @@ struct VehicleSelectionView: View {
                 .foregroundStyle(Color.primary)
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 6)
+        .padding(.vertical, 7)
     }
 
     private var confirmButton: some View {
@@ -243,40 +251,51 @@ struct VehicleSelectionView: View {
 
 private struct VehicleCard: View {
     let vehicle: VehicleOption
+    let fare: FareBreakdown?
     let isSelected: Bool
     let onTap: () -> Void
 
     var body: some View {
         Button(action: onTap) {
-            VStack(spacing: 8) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(isSelected ? Color.Ryduu.green.opacity(0.12) : Color(hex: "F5F5F5"))
-                        .frame(width: 64, height: 52)
-                    Image(systemName: vehicle.icon)
-                        .font(.system(size: 24))
-                        .foregroundStyle(isSelected ? Color.Ryduu.green : Color.Ryduu.gray1)
-                }
+            VStack(spacing: 4) {
+                Image(vehicle.assetName)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 50)
+                    .padding(.horizontal, 8)
+                    .padding(.top, 6)
+
                 Text(vehicle.name)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Color.primary)
-                Text(vehicle.formattedETA)
-                    .font(.system(size: 11))
+
+                Text(fare?.formattedETA ?? vehicle.formattedETA)
+                    .font(.system(size: 12))
                     .foregroundStyle(Color.Ryduu.gray2)
-                if let price = vehicle.priceRupees {
+
+                if let fare = fare {
+                    Text(fare.formattedFare)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.Ryduu.green)
+                } else if let price = vehicle.priceRupees {
                     Text("₹\(price)")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Color.Ryduu.green)
                 }
             }
-            .padding(10)
+            .frame(width: 125, height: 123)
             .background(Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(isSelected ? Color.Ryduu.green : Color.gray.opacity(0.15), lineWidth: isSelected ? 2 : 1)
+                RoundedRectangle(cornerRadius: 16)
+                    .stroke(
+                        isSelected ? Color.Ryduu.green : Color.gray.opacity(0.2),
+                        lineWidth: isSelected ? 2.5 : 1
+                    )
             )
+            .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
         }
+        .buttonStyle(.plain)
     }
 }
 

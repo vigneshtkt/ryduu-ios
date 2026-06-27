@@ -35,20 +35,19 @@ import Combine
 
 @MainActor
 final class VehicleSelectionViewModel: ObservableObject {
-    @Published var selectedVehicleID: String = "car"
+    @Published var selectedVehicleID: String = "bike"
 
     let vehicles: [VehicleOption] = VehicleOption.all
     let destination: String = "Tirunelveli"
     let trafficETA: String = "9 min"
     let trafficLabel: String = "Heavy traffic"
 
-    let baseFare: Int = 65
-    let distanceFare: Int = 24
-    let distanceKm: Double = 8.2
-    let waitingFare: Int = 80
-
     var selectedVehicle: VehicleOption? {
-        return vehicles.first { $0.id == selectedVehicleID }
+        vehicles.first { $0.id == selectedVehicleID }
+    }
+
+    var currentFare: FareBreakdown? {
+        FareBreakdown.local(for: selectedVehicleID)
     }
 
     var confirmButtonTitle: String {
