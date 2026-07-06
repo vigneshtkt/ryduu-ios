@@ -1,8 +1,10 @@
 import SwiftUI
+import PhotosUI
 
 struct ProfileView: View {
     @EnvironmentObject var router: AppRouter
     @EnvironmentObject var session: UserSession
+    @State private var showEditProfile = false
 
     private let menuItems: [(icon: String, label: String)] = [
         ("clock.arrow.circlepath",                  "My Rides"),
@@ -37,6 +39,10 @@ struct ProfileView: View {
         }, message: {
             Text(session.loadError ?? "")
         })
+        .sheet(isPresented: $showEditProfile) {
+            EditProfileSheet()
+                .environmentObject(session)
+        }
     }
 
     // MARK: - Header (green zone + avatar)
@@ -129,7 +135,7 @@ struct ProfileView: View {
     }
 
     private var editProfileButton: some View {
-        Button("Edit Profile") { }
+        Button("Edit Profile") { showEditProfile = true }
             .font(.system(size: 16, weight: .medium))
             .foregroundStyle(Color.white)
             .frame(maxWidth: .infinity)
@@ -208,6 +214,209 @@ struct ProfileView: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
+        }
+    }
+}
+
+// MARK: - Edit Profile Sheet
+
+private struct EditProfileSheet: View {
+    @EnvironmentObject var session: UserSession
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var name: String = ""
+    @State private var email: String = ""
+    @State private var gender: String = ""
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+    @State private var photoPickerItem: PhotosPickerItem?
+    @State private var selectedPhoto: UIImage?
+    @State private var showPhotoSource = false
+    @State private var showCamera = false
+    @State private var showLibrary = false
+
+    private let genderOptions = ["Male", "Female", "Other"]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack {
+                        Spacer()
+                        Button {
+                            showPhotoSource = true
+                        } label: {
+                            ZStack(alignment: .bottomTrailing) {
+                                Group {
+                                    if let selectedPhoto {
+                                        Image(uiImage: selectedPhoto)
+                                            .resizable()
+                                            .scaledToFill()
+                                    } else {
+                                        Image(systemName: "person.fill")
+                                            .resizable()
+                                            .scaledToFit()
+                                            .padding(16)
+                                            .foregroundColor(Color.Ryduu.gray1)
+                                    }
+                                }
+                                .frame(width: 88, height: 88)
+                                .background(Color.Ryduu.inputBackground)
+                                .clipShape(Circle())
+                                .overlay(Circle().stroke(Color.Ryduu.green, lineWidth: 2))
+
+                                Image(systemName: "camera.fill")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .padding(6)
+                                    .background(Color.Ryduu.green)
+                                    .clipShape(Circle())
+                                    .offset(x: 2, y: 2)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        Spacer()
+                    }
+                    .listRowBackground(Color.clear)
+                    .padding(.vertical, 8)
+                }
+
+                Section("Personal Info") {
+                    HStack {
+                        Text("Name")
+                            .foregroundColor(Color.Ryduu.gray1)
+                        TextField("Full name", text: $name)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    HStack {
+                        Text("Email")
+                            .foregroundColor(Color.Ryduu.gray1)
+                        TextField("Email address", text: $email)
+                            .keyboardType(.emailAddress)
+                            .autocapitalization(.none)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+
+                Section("Gender") {
+                    Picker("Gender", selection: $gender) {
+                        ForEach(genderOptions, id: \.self) { option in
+                            Text(option).tag(option)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                }
+
+                if let error = errorMessage {
+                    Section {
+                        Text(error)
+                            .foregroundColor(.red)
+                            .font(.system(size: 13))
+                    }
+                }
+            }
+            .navigationTitle("Edit Profile")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .foregroundColor(Color.Ryduu.gray1)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if isSaving {
+                        ProgressView()
+                    } else {
+                        Button("Save") { save() }
+                            .fontWeight(.semibold)
+                            .foregroundColor(Color.Ryduu.green)
+                    }
+                }
+            }
+            .onAppear { prefill() }
+            .onChange(of: photoPickerItem) { item in
+                Task {
+                    guard let data = try? await item?.loadTransferable(type: Data.self),
+                          let image = UIImage(data: data) else { return }
+                    selectedPhoto = image
+                }
+            }
+            .confirmationDialog("Choose Photo", isPresented: $showPhotoSource, titleVisibility: .visible) {
+                Button("Take Selfie") { showCamera = true }
+                PhotosPicker(selection: $photoPickerItem, matching: .images) {
+                    Text("Choose from Library")
+                }
+                Button("Cancel", role: .cancel) { }
+            }
+            .fullScreenCover(isPresented: $showCamera) {
+                CameraView(image: $selectedPhoto)
+                    .ignoresSafeArea()
+            }
+        }
+    }
+
+    private func prefill() {
+        name   = session.currentUser?.name   ?? ""
+        email  = session.currentUser?.email  ?? ""
+        gender = session.currentUser?.gender ?? ""
+    }
+
+    private func save() {
+        isSaving = true
+        errorMessage = nil
+        let update = UserUpdate(
+            name:          name.isEmpty  ? nil : name,
+            email:         email.isEmpty ? nil : email,
+            gender:        gender.isEmpty ? nil : gender,
+            profile_photo: nil
+        )
+        Task {
+            do {
+                let updated = try await AuthService.shared.updateProfile(update)
+                session.currentUser = updated
+                dismiss()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            isSaving = false
+        }
+    }
+}
+
+// MARK: - Camera View
+
+private struct CameraView: UIViewControllerRepresentable {
+    @Binding var image: UIImage?
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.cameraDevice = .front
+        picker.allowsEditing = true
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let parent: CameraView
+
+        init(_ parent: CameraView) { self.parent = parent }
+
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            parent.image = (info[.editedImage] ?? info[.originalImage]) as? UIImage
+            parent.dismiss()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            parent.dismiss()
         }
     }
 }

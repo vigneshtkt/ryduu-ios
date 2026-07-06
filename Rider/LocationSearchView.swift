@@ -23,15 +23,20 @@ struct LocationSearchView: View {
                     if mapViewModel.destinationItem != nil {
                         VehicleBottomSheet(
                             destination: mapViewModel.destinationItem,
+                            vehicleOptions: mapViewModel.vehicleOptions,
                             selectedVehicleID: $selectedVehicleID,
                             fareEstimates: mapViewModel.fareEstimates,
                             isFetchingFares: mapViewModel.isFetchingFares,
+                            isBooking: mapViewModel.isBooking,
+                            bookingError: mapViewModel.bookingError,
                             onConfirm: {
-                                router.navigate(to: .driverFound)
+                                Task {
+                                    await mapViewModel.bookTrip(vehicleID: selectedVehicleID, router: router)
+                                }
                             },
                             onCancel: {
                                 mapViewModel.clearRoute()
-                                selectedVehicleID = "bike"
+                                selectedVehicleID = mapViewModel.vehicleOptions.first?.id ?? "bike"
                             }
                         )
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -56,6 +61,14 @@ struct LocationSearchView: View {
         }
         .ignoresSafeArea(edges: .bottom)
         .onAppear { mapViewModel.onAppear() }
+        .onChange(of: mapViewModel.destinationItem != nil) { hasDestination in
+            guard hasDestination else { return }
+            Task { await mapViewModel.fetchFareForVehicle(selectedVehicleID) }
+        }
+        .onChange(of: selectedVehicleID) { vehicleID in
+            guard mapViewModel.destinationItem != nil else { return }
+            Task { await mapViewModel.fetchFareForVehicle(vehicleID) }
+        }
         .fullScreenCover(isPresented: $showSearch) {
             DestinationSearchView(
                 onSelect: { item in
@@ -122,16 +135,17 @@ struct LocationSearchView: View {
 
 private struct VehicleBottomSheet: View {
     let destination: MKMapItem?
+    let vehicleOptions: [VehicleOption]
     @Binding var selectedVehicleID: String
     let fareEstimates: [String: FareBreakdown]
     let isFetchingFares: Bool
+    let isBooking: Bool
+    let bookingError: String?
     let onConfirm: () -> Void
     let onCancel: () -> Void
 
-    private let vehicles = VehicleOption.all
-
     private var selectedVehicle: VehicleOption? {
-        vehicles.first { $0.id == selectedVehicleID }
+        vehicleOptions.first { $0.id == selectedVehicleID }
     }
 
     private var fare: FareBreakdown? {
@@ -139,6 +153,7 @@ private struct VehicleBottomSheet: View {
     }
 
     private var confirmTitle: String {
+        if isBooking      { return "Booking..." }
         if isFetchingFares { return "Calculating fare..." }
         if let f = fare, f.estimatedFare > 0 { return "Confirm Ride - \(f.formattedFare)" }
         return "Confirm Ride"
@@ -173,7 +188,7 @@ private struct VehicleBottomSheet: View {
             // Vehicle scroll
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
-                    ForEach(vehicles) { vehicle in
+                    ForEach(vehicleOptions) { vehicle in
                         VehicleCard(
                             vehicle: vehicle,
                             fare: fareEstimates[vehicle.id],
@@ -206,10 +221,20 @@ private struct VehicleBottomSheet: View {
                     .padding(.bottom, 16)
             }
 
+            // Booking error
+            if let error = bookingError {
+                Text(error)
+                    .font(.system(size: 13))
+                    .foregroundColor(.red)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 8)
+            }
+
             // Confirm button
             Button(confirmTitle, action: onConfirm)
                 .buttonStyle(RyduuPrimaryButtonStyle(background: Color.Ryduu.darkGreen))
-                .disabled(isFetchingFares)
+                .disabled(isFetchingFares || isBooking)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
         }
@@ -318,6 +343,20 @@ private struct VehicleCard: View {
     }
 }
 
+// MARK: - Driver Annotation
+
+final class DriverAnnotation: NSObject, MKAnnotation {
+    @objc dynamic var coordinate: CLLocationCoordinate2D
+    let driverID: String
+    let vehicleType: String
+
+    init(driver: NearbyDriverInfo) {
+        self.coordinate  = CLLocationCoordinate2D(latitude: driver.lat, longitude: driver.lng)
+        self.driverID    = driver.driverId
+        self.vehicleType = driver.vehicleType
+    }
+}
+
 // MARK: - HomeMapView (MKMapView UIViewRepresentable)
 
 struct HomeMapView: UIViewRepresentable {
@@ -358,8 +397,23 @@ struct HomeMapView: UIViewRepresentable {
             mapView.removeOverlays(mapView.overlays)
         }
 
+        // Sync driver annotations
+        let existingDriverAnnotations = mapView.annotations.compactMap { $0 as? DriverAnnotation }
+        let newDriverIDs = Set(viewModel.nearbyDrivers.map { $0.driverId })
+        let existingDriverIDs = Set(existingDriverAnnotations.map { $0.driverID })
+
+        let toRemove = existingDriverAnnotations.filter { !newDriverIDs.contains($0.driverID) }
+        if !toRemove.isEmpty { mapView.removeAnnotations(toRemove) }
+
+        let toAdd = viewModel.nearbyDrivers
+            .filter { !existingDriverIDs.contains($0.driverId) }
+            .map { DriverAnnotation(driver: $0) }
+        if !toAdd.isEmpty { mapView.addAnnotations(toAdd) }
+
         // Sync destination annotation
-        let destinationAnnotations = mapView.annotations.filter { !($0 is MKUserLocation) }
+        let destinationAnnotations = mapView.annotations.filter {
+            !($0 is MKUserLocation) && !($0 is DriverAnnotation)
+        }
         if let item = viewModel.destinationItem {
             let coord = item.placemark.coordinate
             if destinationAnnotations.isEmpty {
@@ -402,6 +456,60 @@ struct HomeMapView: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+            // Driver vehicle icon
+            if let driverAnnotation = annotation as? DriverAnnotation {
+                let id = "DriverIcon"
+                let view = mapView.dequeueReusableAnnotationView(withIdentifier: id)
+                    ?? MKAnnotationView(annotation: annotation, reuseIdentifier: id)
+                view.annotation = annotation
+
+                let assetName = VehicleOption.from(apiType: driverAnnotation.vehicleType).assetName
+                let vehicleImage = UIImage(named: assetName)
+
+                view.subviews.forEach { $0.removeFromSuperview() }
+
+                if let vehicleImage {
+                    let pinW: CGFloat = 44
+                    let pinH: CGFloat = 32
+
+                    let pill = UIView(frame: CGRect(x: 0, y: 0, width: pinW, height: pinH))
+                    pill.backgroundColor     = .white
+                    pill.layer.cornerRadius  = pinH / 2
+                    pill.layer.shadowColor   = UIColor.black.cgColor
+                    pill.layer.shadowOpacity = 0.2
+                    pill.layer.shadowRadius  = 4
+                    pill.layer.shadowOffset  = CGSize(width: 0, height: 2)
+
+                    let imgSize: CGFloat = 24
+                    let imgView = UIImageView(frame: CGRect(
+                        x: (pinW - imgSize) / 2, y: (pinH - imgSize) / 2,
+                        width: imgSize, height: imgSize
+                    ))
+                    imgView.image = vehicleImage
+                    imgView.contentMode = .scaleAspectFit
+
+                    pill.addSubview(imgView)
+                    view.addSubview(pill)
+                    view.frame = CGRect(x: 0, y: 0, width: pinW, height: pinH)
+                } else {
+                    let size: CGFloat = 22
+                    let bubble = UIView(frame: CGRect(x: 0, y: 0, width: size, height: size))
+                    bubble.backgroundColor   = UIColor(Color.Ryduu.green)
+                    bubble.layer.cornerRadius = size / 2
+                    bubble.layer.borderWidth  = 2.5
+                    bubble.layer.borderColor  = UIColor.white.cgColor
+                    bubble.layer.shadowColor  = UIColor.black.cgColor
+                    bubble.layer.shadowOpacity = 0.2
+                    bubble.layer.shadowRadius  = 3
+
+                    view.addSubview(bubble)
+                    view.frame = CGRect(x: 0, y: 0, width: size, height: size)
+                }
+
+                view.centerOffset = .zero
+                return view
+            }
+
             // Destination pin
             if annotation is MKPointAnnotation {
                 let id = "DestPin"

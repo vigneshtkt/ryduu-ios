@@ -18,6 +18,9 @@ enum API {
     }
 
     enum Trips {
-        static let estimate = base + "/trips/estimate"
+        static let estimate      = base + "/trips/estimate"
+        static let driversNearby = base + "/trips/drivers/nearby"
+        static let book          = base + "/trips/book"
+        static let vehiclesList  = base + "/trips/vehicles/services/list"
     }
 }

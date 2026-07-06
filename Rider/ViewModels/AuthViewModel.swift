@@ -53,8 +53,11 @@ final class AuthViewModel: ObservableObject {
         Task {
             do {
                 let tokens = try await AuthService.shared.verifyOTP(phone: formatted, otp: otp)
+                print("[login] access_token : \(tokens.access_token)")
+                print("[login] refresh_token: \(tokens.refresh_token)")
                 KeychainService.shared.save(tokens.access_token, forKey: .accessToken)
                 KeychainService.shared.save(tokens.refresh_token, forKey: .refreshToken)
+                print("[login] tokens saved to Keychain ✓")
                 await session.load()
                 isVerified = true
             } catch {

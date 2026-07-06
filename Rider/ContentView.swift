@@ -34,6 +34,7 @@ import SwiftUI
 
 struct ContentView: View {
     @StateObject private var router = AppRouter()
+    @EnvironmentObject private var session: UserSession
 
     var body: some View {
         ZStack {
@@ -50,13 +51,22 @@ struct ContentView: View {
             case .rateDriver:       RateDriverView()
             case .wallet:           WalletView()
             case .profile:          ProfileView()
-            case .rideHistory:        RideHistoryView()
+            case .rideHistory:      RideHistoryView()
             }
         }
         .environmentObject(router)
         .task {
             try? await Task.sleep(for: .seconds(2.5))
             guard router.screen == .splash else { return }
+            if session.isLoggedIn {
+                router.navigate(to: .locationSearch)
+                Task { await session.load() }
+            } else {
+                router.navigate(to: .login)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .sessionExpired)) { _ in
+            session.logout()
             router.navigate(to: .login)
         }
     }
